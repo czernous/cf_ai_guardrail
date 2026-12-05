@@ -152,3 +152,29 @@ User follow-up:
 > I would also add a screenshot of the working application to the README so reviewers can immediately see what you've built without having to install anything. repo will eventually be shared with potential employer (made public) so there should not be anything related to my cloudflare accounts/secrets etc commited to the repo
 
 The previously recorded personal Worker hostname is explicitly redacted above. No credentials or account identifiers are recorded in this prompt entry.
+
+## 2026-12-05 — deployment and release authorization in Codex
+
+User authorization, following preparation and confirmation that the repository could be made public:
+
+> I authorise deployment of the latest reviewed revision to the existing protected Cloudflare Worker.
+>
+> Preserve Cloudflare Access, the operator secret, inference quotas and all existing security controls. Do not upgrade any paid plans.
+>
+> Perform a minimal live verification of Workers AI inference and persistent question-specific responses. Record the deployed version and actual results in EVIDENCE.md.
+>
+> The previously committed personal Workers hostname is not considered confidential; do not rewrite Git history solely to remove it.
+>
+> After successful verification, commit and push the updated evidence and create and push the v0.1.0 tag.
+>
+> Do not expand scope or perform further unrelated refactoring. you can make repository public
+
+User follow-up when asked how to proceed with the inaccessible existing operator secret:
+
+> well then do it and stop wasting my time
+
+This authorized generating a replacement local operator key and updating the existing `DEMO_ACCESS_KEY` binding. The value is held only in ignored `.dev.vars.live`; it is deliberately absent from this history and all tracked files.
+
+User follow-up confirming repository visibility:
+
+> repo is public now so dont worry
