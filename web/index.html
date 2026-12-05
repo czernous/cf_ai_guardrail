@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Guardrail · Repository audit</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <div class="brand">
+          <span class="mark" aria-hidden="true"></span> Guardrail
+        </div>
+        <button class="subtle" id="reset" type="button" disabled>
+          Reset session
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="overview" aria-labelledby="page-title">
+        <div>
+          <h1 id="page-title">Repository audit</h1>
+          <p id="scope">
+            Audit a synthetic repository against three engineering policies.
+          </p>
+        </div>
+        <div class="gate" id="gate" data-tone="incomplete">
+          <span class="label">Effective gate</span>
+          <strong id="gate-value">Incomplete</strong>
+          <small id="gate-details">Open a session to begin.</small>
+        </div>
+      </section>
+
+      <div class="notification" id="error" role="alert" hidden></div>
+
+      <section
+        id="sign-in"
+        hidden
+        aria-labelledby="signin-title"
+        class="panel signin"
+      >
+        <h2 id="signin-title">Open a protected session</h2>
+        <form id="signin-form">
+          <label for="access-key">Demo access key</label>
+          <input
+            id="access-key"
+            type="password"
+            maxlength="256"
+            autocomplete="off"
+            required
+          />
+          <button type="submit" class="primary">Open session</button>
+        </form>
+      </section>
+
+      <div id="workspace" hidden>
+        <section class="panel snapshot" aria-labelledby="snapshot-title">
+          <div class="snapshot-top">
+            <div>
+              <h2 id="snapshot-title">Snapshot</h2>
+              <p class="meta" id="version">No snapshot loaded</p>
+            </div>
+            <div class="actions">
+              <label class="visually-hidden" for="fixture">Load example</label>
+              <select id="fixture">
+                <option value="failing">Failing example</option>
+                <option value="passing">Passing example</option>
+                <option value="injection">Prompt injection example</option>
+                <option value="malformed">Malformed example</option>
+              </select>
+              <button id="load" type="button">Load example</button>
+              <button class="primary" id="audit" type="button" disabled>
+                Run audit
+              </button>
+            </div>
+          </div>
+          <details id="editor" hidden>
+            <summary>Edit snapshot files</summary>
+            <form id="edit-form">
+              <label for="file">File</label>
+              <select id="file"></select>
+              <label for="source">File contents</label>
+              <textarea
+                id="source"
+                rows="12"
+                spellcheck="false"
+                autocapitalize="off"
+              ></textarea>
+              <div class="actions">
+                <button type="submit" id="save">Save snapshot</button>
+                <button type="button" id="discard">Discard edits</button>
+              </div>
+            </form>
+          </details>
+        </section>
+
+        <div class="columns">
+          <section class="panel conversation" aria-labelledby="chat-title">
+            <div class="section-heading">
+              <h2 id="chat-title">Audit chat</h2>
+              <span class="chip" id="advice-status">Template</span>
+            </div>
+            <section
+              class="chat-log"
+              id="chat-log"
+              aria-label="Recent questions"
+            ></section>
+            <div class="advice" id="advice" aria-live="polite"></div>
+            <form id="chat-form" class="composer">
+              <label for="question">Ask about the report</label>
+              <input
+                id="question"
+                maxlength="400"
+                placeholder="Why did the pinning rule fail?"
+                required
+              />
+              <div class="form-footer">
+                <small>Use “Audit this repository” to run a check.</small>
+                <button type="submit" class="primary" id="send">Send</button>
+              </div>
+            </form>
+          </section>
+
+          <div class="report-column">
+            <section class="panel report" aria-labelledby="report-title">
+              <div class="section-heading">
+                <h2 id="report-title">Policy evidence</h2>
+                <span class="chip" id="raw-gate">Raw gate pending</span>
+              </div>
+              <p class="meta" id="report-meta"></p>
+              <div id="findings"></div>
+            </section>
+
+            <section class="panel exceptions" aria-labelledby="exception-title">
+              <div class="section-heading">
+                <h2 id="exception-title">Exceptions</h2>
+              </div>
+              <p class="meta">
+                One demo operator requests and decides exceptions. Approval
+                applies to a single finding until expiry or an evidence change.
+              </p>
+              <div id="exception-list"></div>
+              <form id="exception-form" hidden>
+                <code id="exception-target"></code>
+                <label for="reason">Reason</label>
+                <input id="reason" maxlength="320" required />
+                <label for="ttl">Duration in minutes (1–10,080)</label>
+                <input
+                  id="ttl"
+                  type="number"
+                  min="1"
+                  max="10080"
+                  value="60"
+                  required
+                />
+                <div class="actions">
+                  <button type="submit" id="request-exception">
+                    Request exception
+                  </button>
+                  <button type="button" id="cancel-exception">Cancel</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+        <p class="footer">
+          Use synthetic snapshots only. Review the declared evidence before
+          approving an exception.
+        </p>
+      </div>
+      <p class="visually-hidden" id="announcement" role="status"></p>
+    </main>
+  </body>
+</html>

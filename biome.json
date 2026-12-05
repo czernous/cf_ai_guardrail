@@ -1,0 +1,13 @@
+{
+  "files": {
+    "includes": ["**", "!**/dist", "!**/.wrangler", "!**/bun.lock"]
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noNonNullAssertion": "off"
+      }
+    }
+  }
+}

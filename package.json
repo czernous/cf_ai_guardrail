@@ -1,0 +1,41 @@
+{
+  "name": "cf-ai-guardrail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "audit": "bun src/cli/main.ts",
+    "test:unit": "bun test tests/kernel.test.ts tests/ai.test.ts",
+    "test:worker": "bun run web:build && WRANGLER_SEND_METRICS=false bun --bun vitest run",
+    "test:parity": "bun scripts/parity.ts",
+    "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p web/tsconfig.json",
+    "format": "bun --bun prettier --write .",
+    "format:check": "bun --bun prettier --check .",
+    "lint": "bun --bun biome lint .",
+    "web:build": "bun scripts/build-web.ts",
+    "build": "bun run build:local && bun run build:live",
+    "dev": "bun run build:local && bun scripts/dev.ts",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test:unit && bun run test:worker && bun run test:parity && bun run test:runtime && bun run build:live",
+    "eval:live": "bun scripts/live-eval.ts",
+    "test": "bun run test:unit && bun run test:worker",
+    "test:runtime": "bun run build:local && bun scripts/smoke-runtime.ts",
+    "build:local": "bun run web:build && WRANGLER_SEND_METRICS=false bun --bun wrangler deploy --dry-run --env=\"\" --outdir dist/worker",
+    "build:live": "bun run web:build && WRANGLER_SEND_METRICS=false bun --bun wrangler deploy --dry-run --env live --outdir dist/worker-live"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@types/bun": "1.4.5",
+    "miniflare": "5.20261201.0-beta",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}

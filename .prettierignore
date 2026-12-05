@@ -1,0 +1,6 @@
+dist/
+.wrangler/
+bun.lock
+BOOTSTRAP_PROMPT.md
+PROMPTS.md
+SPEC.md

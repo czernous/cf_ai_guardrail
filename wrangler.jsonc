@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cf-ai-guardrail",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SESSIONS", "class_name": "GuardrailSession" },
+      { "name": "BUDGET", "class_name": "GuardrailBudget" },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["GuardrailSession", "GuardrailBudget"],
+    },
+  ],
+  "vars": { "DEPLOYMENT_MODE": "local", "AI_MODE": "off" },
+  "env": {
+    "live": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": false },
+      "assets": {
+        "directory": "./dist/web",
+        "binding": "ASSETS",
+        "run_worker_first": true,
+      },
+      "durable_objects": {
+        "bindings": [
+          { "name": "SESSIONS", "class_name": "GuardrailSession" },
+          { "name": "BUDGET", "class_name": "GuardrailBudget" },
+        ],
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": ["GuardrailSession", "GuardrailBudget"],
+        },
+      ],
+      "ai": { "binding": "AI", "remote": true },
+      "vars": {
+        "DEPLOYMENT_MODE": "protected",
+        "AI_MODE": "on",
+        "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      },
+    },
+  },
+}
