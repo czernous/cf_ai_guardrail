@@ -24,7 +24,13 @@
         <div>
           <h1 id="page-title">Repository audit</h1>
           <p id="scope">
-            Audit a synthetic repository against three engineering policies.
+            Audit a synthetic repository snapshot against three fixed
+            engineering policies.
+          </p>
+          <p class="scope-notice" role="note">
+            Scope: this gate covers only the loaded files and these three rules.
+            It does not execute code or actions, verify commit provenance,
+            inspect a whole repository, or certify compliance.
           </p>
         </div>
         <div class="gate" id="gate" data-tone="incomplete">
@@ -108,7 +114,6 @@
               id="chat-log"
               aria-label="Recent questions"
             ></section>
-            <div class="advice" id="advice" aria-live="polite"></div>
             <form id="chat-form" class="composer">
               <label for="question">Ask about the report</label>
               <input

@@ -97,6 +97,14 @@ p {
   margin-top: 9px;
   color: var(--muted);
 }
+.overview .scope-notice {
+  max-width: 740px;
+  padding: 9px 11px;
+  border-left: 3px solid #c08a36;
+  background: #fff9ed;
+  color: #59451f;
+  font-size: 0.86rem;
+}
 .gate {
   display: grid;
   gap: 4px;
@@ -263,17 +271,21 @@ form {
   padding-block: 12px;
   min-height: 58px;
 }
-.chat-message {
-  border-left: 3px solid #8db7af;
-  padding-left: 10px;
-  margin-block: 8px;
+.chat-turn {
+  border-bottom: 1px solid var(--border);
+  padding-block: 12px;
   overflow-wrap: anywhere;
 }
-.chat-message small {
+.chat-turn > small,
+.assistant-message > small {
   display: block;
   color: var(--muted);
 }
-.advice {
+.chat-question {
+  font-weight: 650;
+  margin-block: 5px 8px;
+}
+.assistant-message {
   background: #f5f9f8;
   border: 1px solid #d5e4df;
   border-radius: 6px;
@@ -281,14 +293,14 @@ form {
   overflow-wrap: anywhere;
   font-size: 0.89rem;
 }
-.advice :where(p + p, h3 + p) {
+.assistant-message :where(p + p, ul + p) {
   margin-top: 7px;
 }
-.advice ul {
+.assistant-message ul {
   padding-left: 18px;
   margin-block: 8px 0;
 }
-.advice li + li {
+.assistant-message li + li {
   margin-top: 4px;
 }
 .composer {

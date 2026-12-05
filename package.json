@@ -10,8 +10,8 @@
     "test:worker": "bun run web:build && WRANGLER_SEND_METRICS=false bun --bun vitest run",
     "test:parity": "bun scripts/parity.ts",
     "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p web/tsconfig.json",
-    "format": "bun --bun prettier --write .",
-    "format:check": "bun --bun prettier --check .",
+    "format": "bun fmt --no-script",
+    "format:check": "bun fmt --check --no-script",
     "lint": "bun --bun biome lint .",
     "web:build": "bun scripts/build-web.ts",
     "build": "bun run build:local && bun run build:live",
@@ -33,7 +33,6 @@
     "@cloudflare/workers-types": "5.20261203.1",
     "@types/bun": "1.4.5",
     "miniflare": "5.20261201.0-beta",
-    "prettier": "3.10.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wrangler": "4.171.0"

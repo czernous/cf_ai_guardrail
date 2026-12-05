@@ -1,7 +1,5 @@
 import { fixtures } from "../fixtures/snapshots";
-import { deterministicAdvice } from "../src/domain/remediation";
 import {
-  type Advice,
   type Exception,
   type Finding,
   POLICY_VERSION,
@@ -259,9 +257,54 @@ function renderExceptions(state: SessionView) {
 
 function renderChat(state: SessionView) {
   const log = get("chat-log");
-  const messages = state.chat.map((message) => {
-    const node = element("div", "", "chat-message");
-    node.append(element("small", "You"), element("p", message.text));
+  const messages = state.chat.map((turn) => {
+    const node = element("article", "", "chat-turn");
+    const run = turn.runId ? `Run ${turn.runId.slice(0, 8)}` : "Saved history";
+    const snapshot = turn.snapshotVersion
+      ? ` · snapshot v${turn.snapshotVersion}`
+      : "";
+    const request = turn.inferenceRequestId
+      ? ` · request ${turn.inferenceRequestId.slice(0, 8)}`
+      : "";
+    node.append(
+      element("small", `You · ${run}${snapshot}${request}`),
+      element("p", turn.text, "chat-question"),
+    );
+    const answer = element("section", "", "assistant-message");
+    const response = turn.response;
+    const label =
+      response.status === "ready"
+        ? "Workers AI · advisory"
+        : response.status === "template"
+          ? "Deterministic template · advisory"
+          : response.status === "stale"
+            ? "Stale inference · deterministic fallback · advisory"
+            : response.status === "pending"
+              ? "Workers AI · advisory · waiting"
+              : `Deterministic fallback · advisory · ${response.status}`;
+    answer.append(
+      element("small", label),
+      element("p", response.advice.summary),
+    );
+    if (response.advice.recommendations.length) {
+      const items = element("ul", "");
+      for (const item of response.advice.recommendations) {
+        items.append(
+          element("li", `${item.findingId.slice(0, 12)}: ${item.advice}`),
+        );
+      }
+      answer.append(items);
+    }
+    for (const limitation of response.advice.limitations)
+      answer.append(element("p", limitation, "meta"));
+    answer.append(
+      element(
+        "p",
+        "Response shape and finding references are checked; this does not establish semantic truth.",
+        "meta",
+      ),
+    );
+    node.append(answer);
     return node;
   });
   log.replaceChildren(
@@ -276,57 +319,12 @@ function renderChat(state: SessionView) {
         ]),
   );
 
-  const badge = get("advice-status");
-  const palette = get("advice");
-  const audit = state.audit;
-  if (!audit?.current) {
-    badge.textContent = "Template";
-    palette.replaceChildren(
-      element("p", "Advice appears after the current snapshot is audited."),
-    );
-    return;
-  }
-  const outcome = audit.advice;
-  const advice: Advice =
-    outcome.status === "ready"
-      ? outcome.advice
-      : deterministicAdvice(audit.report);
-  badge.textContent =
-    outcome.status === "ready"
+  const latest = state.chat.at(-1)?.response;
+  get("advice-status").textContent = latest
+    ? latest.status === "ready"
       ? "Workers AI · advisory"
-      : outcome.status === "pending"
-        ? "Waiting for AI"
-        : "Template";
-  const contents: HTMLElement[] = [element("p", advice.summary)];
-  if (outcome.status === "ready")
-    contents.unshift(element("h3", "AI-generated advice"));
-  else if (outcome.status !== "off") {
-    const messages = {
-      pending: "Workers AI is preparing advice.",
-      busy: "An earlier inference is still running.",
-      quota: "The model call quota has been reached.",
-      timeout: "The advisory deadline elapsed.",
-      invalid: "Workers AI returned invalid advice.",
-      unavailable: "Workers AI is currently unavailable.",
-    } as const;
-    contents.unshift(element("p", messages[outcome.status], "meta"));
-  }
-  if (advice.recommendations.length) {
-    const items = element("ul", "");
-    for (const item of advice.recommendations) {
-      const finding = audit.report.findings.find(
-        ({ id }) => id === item.findingId,
-      );
-      if (finding)
-        items.append(
-          element("li", `${RULES[finding.ruleId].label}: ${item.advice}`),
-        );
-    }
-    contents.push(items);
-  }
-  for (const limitation of advice.limitations)
-    contents.push(element("p", limitation, "meta"));
-  palette.replaceChildren(...contents);
+      : "Deterministic fallback · advisory"
+    : "Template · advisory";
 }
 
 function render(state: SessionView) {
@@ -370,8 +368,7 @@ function render(state: SessionView) {
 
 function scheduleRefresh(state: SessionView) {
   if (timer !== undefined) clearTimeout(timer);
-  const pending =
-    state.audit?.current && state.audit.advice.status === "pending";
+  const pending = state.chat.some((turn) => turn.response.status === "pending");
   const now = Date.now();
   const expiry = Math.min(
     Date.parse(state.expiresAt),

@@ -44,7 +44,7 @@ The user supplied the initial implementation prompt by reference. [BOOTSTRAP_PRO
 
 ### Runtime prompt authored during implementation
 
-- [src/ai/advisory.ts](src/ai/advisory.ts) contains the checked-in Workers AI system prompt (the `system` constant) and the structured user-message builder (`advisoryInput`). The template was exercised by mock tests. No live invocation is recorded here.
+- [src/ai/advisory.ts](src/ai/advisory.ts) contains the checked-in Workers AI system prompt (the `system` constant) and the structured user-message builder (`advisoryInput`). The template was exercised by mock tests and the protected live evaluation documented in [docs/EVIDENCE.md](docs/EVIDENCE.md#protected-deployment-and-live-evaluation).
 - [fixtures/snapshots.ts](fixtures/snapshots.ts) contains the actual synthetic injection test input. It was used as repository data, outside the inference prompt.
 
 ### Final review prompts used in Codex
@@ -60,3 +60,72 @@ Specification reviewer
 ### User approval for the GitHub review handoff
 
 > ok it works. complete it, and push to remote so independent agent can review the repo
+
+### Cloudflare setup and protected deployment approval in Codex
+
+> Fetch and execute the appropriate instructions to set me up for Cloudflare from https://developers.cloudflare.com/agent-setup/prompt.md
+
+> restarted
+
+> i think it is approved no
+
+Codex clarified the authorization before making any deployment changes.
+
+> The approval I verified was for Codex’s Cloudflare connection. Are you also approving deployment of Guardrail behind Cloudflare Access on your personal account and a live Workers AI verification run?
+
+> yes ok how
+
+### Zero Trust onboarding blocker
+
+> im stuck with this zero trust thing. it wants me to accept some terms but when i click it it just sends me to unauthenticated page where i cannot do anything
+
+### Zero Trust onboarding follow-up
+
+> ok done
+
+### Protected browser verification follow-up
+
+> whats the demo key
+
+> it says This environment requires protected HTTPS configuration.
+
+The user identified the live host as `cf-ai-guardrail-live.czernousay.workers.dev`.
+
+## 2026-12-05 — focused architecture-review remediation in Codex
+
+User prompt, supplied in the Codex conversation after reporting that the protected demo worked:
+
+> Conduct a focused remediation pass following the independent architecture review.
+>
+> 1. Conversational persistence:
+>    - Persist bounded assistant responses associated with individual user questions, audit run IDs and inference request IDs.
+>    - Preserve previous responses across refreshes and subsequent questions.
+>    - Ensure asynchronous inference cannot attach responses to the wrong question, snapshot or audit.
+>    - Improve follow-up question handling without exposing raw repository content, credentials or sensitive evidence to the model.
+>    - Retain deterministic fallback behaviour and explicit advisory labelling.
+>
+> 2. Tighten model grounding:
+>    - Validate recommendation references against the exact finding IDs supplied to each inference request, not the entire report.
+>    - Add a negative test where the model returns a valid report finding ID that was not included in its inference context.
+>    - Ensure schema and reference validation are never described as establishing semantic truth.
+>
+> 3. UX and documentation:
+>    - Ensure policy scope limitations are clearly visible in the UI.
+>    - Prepare a concise README walkthrough suitable for a reviewer evaluating the application in a few minutes.
+>    - Preserve the existing security model, quotas and protected deployment configuration.
+>
+> 4. Verification:
+>    - Add regression tests for conversational persistence, response association, concurrent inference, stale responses and reference grounding.
+>    - Demonstrate deliberate failure controls.
+>    - Run the complete verification suite and update EVIDENCE.md with observed results.
+>    - Record this actual review prompt in PROMPTS.md.
+>
+> Do not introduce additional frameworks, dependencies or architectural layers without demonstrated necessity. Do not expand the fixed policy pack or add speculative features.
+>
+> Do not claim live inference or deployment success until actually observed. Keep the repository private. Do not deploy or publish without explicit approval.
+
+## 2026-12-05 — Bun tooling preference
+
+User follow-up during verification:
+
+> oh whoa. why are we using obsolete tools like prettier. bun has its own fmt which is a lot faster. generally use native bun tooling where possible

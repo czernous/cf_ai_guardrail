@@ -7,8 +7,10 @@ import {
 } from "./ai/advisory";
 import type { Audit, Exception, Finding, Snapshot } from "./domain/contracts";
 import { effectiveGate, evaluate } from "./domain/policy";
+import { deterministicAdvice } from "./domain/remediation";
 import {
   type AdviceStatus,
+  type AssistantResponse,
   AUDIT_COMMAND,
   type Mutation,
   type Reply,
@@ -50,8 +52,12 @@ type AuditRow = {
 };
 type ModelWork = {
   runId: string;
-  ticket: string;
+  turnId: string;
+  requestId: string;
+  snapshotVersion: number;
+  kind: "audit" | "question";
   report: Audit;
+  fallback: AssistantResponse["advice"];
   question: string;
   history: string[];
 };
@@ -100,6 +106,13 @@ export class GuardrailBudget extends DurableObject<Bindings> {
 export class GuardrailSession extends DurableObject<Bindings> {
   #modelInFlight = false;
 
+  constructor(ctx: DurableObjectState, env: Bindings) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      if (this.#meta()) this.#migrateChat();
+    });
+  }
+
   get #sql() {
     return this.ctx.storage.sql;
   }
@@ -118,13 +131,52 @@ export class GuardrailSession extends DurableObject<Bindings> {
         report TEXT NOT NULL, created_at INTEGER NOT NULL, advice TEXT NOT NULL,
         advice_started_at INTEGER NOT NULL, ticket TEXT
       );
-      CREATE TABLE IF NOT EXISTS chat (seq INTEGER PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat (
+        seq INTEGER PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL,
+        id TEXT, run_id TEXT, snapshot_version INTEGER, inference_request_id TEXT, response TEXT
+      );
       CREATE TABLE IF NOT EXISTS exceptions (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events (
         seq INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL, actor TEXT NOT NULL,
         reference TEXT, duration_ms INTEGER
       );
     `);
+    this.#migrateChat();
+  }
+
+  #migrateChat() {
+    const columns = new Set(
+      this.#sql
+        .exec<{ name: string }>("PRAGMA table_info(chat)")
+        .toArray()
+        .map(({ name }) => name),
+    );
+    const additions = [
+      ["id", "TEXT"],
+      ["run_id", "TEXT"],
+      ["snapshot_version", "INTEGER"],
+      ["inference_request_id", "TEXT"],
+      ["response", "TEXT"],
+    ] as const;
+    for (const [name, type] of additions) {
+      if (!columns.has(name))
+        this.#sql.exec(`ALTER TABLE chat ADD COLUMN ${name} ${type}`);
+    }
+    this.#sql.exec("UPDATE chat SET id = 'legacy-' || seq WHERE id IS NULL");
+    this.#sql.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS chat_turn_id ON chat(id)",
+    );
+    this.#sql.exec(
+      "UPDATE chat SET response = ? WHERE response IS NULL",
+      JSON.stringify({
+        status: "stale",
+        advice: {
+          summary: "This saved message predates per-question advice records.",
+          recommendations: [],
+          limitations: ["No assistant response was stored for this message."],
+        },
+      }),
+    );
   }
 
   #meta(): Meta | undefined {
@@ -208,11 +260,29 @@ export class GuardrailSession extends DurableObject<Bindings> {
 
   #chat() {
     return this.#sql
-      .exec<{ text: string; kind: "audit" | "question"; at: number }>(
-        "SELECT text, kind, at FROM chat ORDER BY seq",
+      .exec<{
+        id: string;
+        text: string;
+        kind: "audit" | "question";
+        at: number;
+        run_id: string | null;
+        snapshot_version: number | null;
+        inference_request_id: string | null;
+        response: string;
+      }>(
+        "SELECT id, text, kind, at, run_id, snapshot_version, inference_request_id, response FROM chat ORDER BY seq",
       )
       .toArray()
-      .map((message) => ({ ...message, at: iso(message.at) }));
+      .map((message) => ({
+        id: message.id,
+        text: message.text,
+        kind: message.kind,
+        at: iso(message.at),
+        runId: message.run_id,
+        snapshotVersion: message.snapshot_version,
+        inferenceRequestId: message.inference_request_id,
+        response: asJson<AssistantResponse>(message.response),
+      }));
   }
 
   #event(
@@ -236,17 +306,53 @@ export class GuardrailSession extends DurableObject<Bindings> {
     );
   }
 
-  #addChat(kind: "audit" | "question", text: string, now: number) {
+  #addChat(
+    kind: "audit" | "question",
+    text: string,
+    runId: string,
+    snapshotVersion: number,
+    report: Audit,
+    now: number,
+  ) {
+    const id = crypto.randomUUID();
+    const response: AssistantResponse = {
+      status: "template",
+      advice: deterministicAdvice(report),
+    };
     this.#sql.exec(
-      "INSERT INTO chat(kind, text, at) VALUES (?, ?, ?)",
+      "INSERT INTO chat(kind, text, at, id, run_id, snapshot_version, inference_request_id, response) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
       kind,
       text,
       now,
+      id,
+      runId,
+      snapshotVersion,
+      JSON.stringify(response),
     );
     this.#sql.exec(
       "DELETE FROM chat WHERE seq IN (SELECT seq FROM chat ORDER BY seq DESC LIMIT -1 OFFSET ?)",
       STORAGE_LIMITS.chat,
     );
+    return id;
+  }
+
+  #setTurnResponse(id: string, response: AssistantResponse) {
+    this.#sql.exec(
+      "UPDATE chat SET response = ? WHERE id = ?",
+      JSON.stringify(response),
+      id,
+    );
+  }
+
+  #markPendingStale() {
+    for (const turn of this.#chat()) {
+      if (turn.response.status === "pending") {
+        this.#setTurnResponse(turn.id, {
+          ...turn.response,
+          status: "stale",
+        });
+      }
+    }
   }
 
   #view(meta: Meta, now: number): SessionView {
@@ -386,6 +492,7 @@ export class GuardrailSession extends DurableObject<Bindings> {
           this.#purge();
           return { status: 200, body: { reset: true } };
         case "snapshot":
+          this.#markPendingStale();
           this.#sql.exec(
             "INSERT OR REPLACE INTO snapshot VALUES (1, ?)",
             JSON.stringify(change.snapshot),
@@ -397,6 +504,7 @@ export class GuardrailSession extends DurableObject<Bindings> {
           break;
         case "audit": {
           if (!evaluated) return problem(503, "Audit could not be computed.");
+          this.#markPendingStale();
           const runId = crypto.randomUUID();
           this.#sql.exec(
             "INSERT INTO audits(run_id, snapshot_version, report, created_at, advice, advice_started_at) VALUES (?, ?, ?, ?, ?, 0)",
@@ -410,27 +518,54 @@ export class GuardrailSession extends DurableObject<Bindings> {
             "DELETE FROM audits WHERE seq IN (SELECT seq FROM audits ORDER BY seq DESC LIMIT -1 OFFSET ?)",
             STORAGE_LIMITS.audits,
           );
-          this.#addChat("audit", AUDIT_COMMAND, now);
+          const turnId = this.#addChat(
+            "audit",
+            AUDIT_COMMAND,
+            runId,
+            meta.snapshot_version,
+            evaluated,
+            now,
+          );
           this.#event(`audit.${evaluated.gate}`, now, runId, now - started);
-          work = this.#stageAdvice(runId, evaluated, AUDIT_COMMAND, meta, now);
+          work = this.#stageAdvice(
+            turnId,
+            "audit",
+            runId,
+            meta.snapshot_version,
+            evaluated,
+            AUDIT_COMMAND,
+            meta,
+            now,
+          );
           break;
         }
-        case "chat":
+        case "chat": {
           if (!activeReport || !latest)
             return this.#conflict(
               "Audit the current snapshot before asking about it.",
               now,
             );
           this.#event("chat.explained", now, latest.run_id);
-          work = this.#stageAdvice(
+          const turnId = this.#addChat(
+            "question",
+            change.question,
             latest.run_id,
+            latest.snapshot_version,
+            activeReport,
+            now,
+          );
+          work = this.#stageAdvice(
+            turnId,
+            "question",
+            latest.run_id,
+            latest.snapshot_version,
             activeReport,
             change.question,
             meta,
             now,
           );
-          this.#addChat("question", change.question, now);
           break;
+        }
         case "exception":
         case "decision": {
           const error = this.#transition(change, activeReport, now);
@@ -539,42 +674,71 @@ export class GuardrailSession extends DurableObject<Bindings> {
   }
 
   #stageAdvice(
+    turnId: string,
+    kind: "audit" | "question",
     runId: string,
+    snapshotVersion: number,
     report: Audit,
     question: string,
     meta: Meta,
     now: number,
   ): ModelWork | undefined {
     if (this.env.AI_MODE !== "on" || !this.env.AI) return;
-    const status = this.#modelInFlight
-      ? "busy"
-      : meta.model_calls >= STORAGE_LIMITS.modelPerSession
-        ? "quota"
-        : "pending";
+    const fallback = deterministicAdvice(report);
+    const status =
+      this.#modelInFlight ||
+      this.#chat().some(({ response }) => response.status === "pending")
+        ? "busy"
+        : meta.model_calls >= STORAGE_LIMITS.modelPerSession
+          ? "quota"
+          : "pending";
     if (status !== "pending") {
-      // A concurrent explanation on the same report must not discard a pending request.
-      this.#sql.exec(
-        "UPDATE audits SET advice = ? WHERE run_id = ? AND ticket IS NULL",
-        JSON.stringify({ status }),
-        runId,
-      );
+      this.#setTurnResponse(turnId, { status, advice: fallback });
+      if (kind === "audit") {
+        this.#sql.exec(
+          "UPDATE audits SET advice = ? WHERE run_id = ?",
+          JSON.stringify({ status }),
+          runId,
+        );
+      }
       return;
     }
-    const ticket = crypto.randomUUID();
+    const requestId = crypto.randomUUID();
     this.#sql.exec(
-      "UPDATE audits SET advice = ?, advice_started_at = ?, ticket = ? WHERE run_id = ?",
-      JSON.stringify({ status }),
-      now,
-      ticket,
+      "UPDATE chat SET inference_request_id = ?, response = ? WHERE id = ? AND run_id = ? AND snapshot_version = ?",
+      requestId,
+      JSON.stringify({ status: "pending", advice: fallback }),
+      turnId,
       runId,
+      snapshotVersion,
     );
+    if (kind === "audit") {
+      this.#sql.exec(
+        "UPDATE audits SET advice = ?, advice_started_at = ?, ticket = ? WHERE run_id = ?",
+        JSON.stringify({ status }),
+        now,
+        requestId,
+        runId,
+      );
+    }
     this.#sql.exec(
       "UPDATE meta SET model_calls = model_calls + 1 WHERE singleton = 1",
     );
     const history = this.#chat()
+      .filter(({ id }) => id !== turnId)
       .slice(-3)
       .map(({ text }) => text);
-    return { runId, ticket, report, question, history };
+    return {
+      runId,
+      turnId,
+      requestId,
+      snapshotVersion,
+      kind,
+      report,
+      fallback,
+      question,
+      history,
+    };
   }
 
   async #finishAdvice(work: ModelWork) {
@@ -591,14 +755,24 @@ export class GuardrailSession extends DurableObject<Bindings> {
         else if (this.#adviceIsCurrent(work)) {
           const model = this.env.AI_MODEL ?? DEFAULT_MODEL;
           const binding = this.env.AI!;
-          const input = advisoryInput(work.report, work.question, work.history);
+          const { input, findingIds } = advisoryInput(
+            work.report,
+            work.question,
+            work.history,
+          );
           const call = Promise.resolve().then<unknown>(() =>
             model === DEFAULT_MODEL
               ? binding.run(DEFAULT_MODEL, input)
               : binding.run(model, input),
           );
           upstream = call;
-          result = await requestAdvice(() => call, input, work.report, model);
+          result = await requestAdvice(
+            () => call,
+            input,
+            work.report,
+            findingIds,
+            model,
+          );
         }
       }
     } catch {
@@ -607,12 +781,34 @@ export class GuardrailSession extends DurableObject<Bindings> {
       try {
         this.ctx.storage.transactionSync(() => {
           if (!this.#adviceIsCurrent(work)) return;
+          const response: AssistantResponse =
+            result.status === "ready"
+              ? {
+                  status: "ready",
+                  advice: result.advice,
+                  model: result.model,
+                  ...(result.usage && { usage: result.usage }),
+                }
+              : {
+                  status: result.status === "off" ? "template" : result.status,
+                  advice: work.fallback,
+                };
           this.#sql.exec(
-            "UPDATE audits SET advice = ?, ticket = NULL WHERE run_id = ? AND ticket = ?",
-            JSON.stringify(result),
+            "UPDATE chat SET response = ? WHERE id = ? AND run_id = ? AND snapshot_version = ? AND inference_request_id = ?",
+            JSON.stringify(response),
+            work.turnId,
             work.runId,
-            work.ticket,
+            work.snapshotVersion,
+            work.requestId,
           );
+          if (work.kind === "audit") {
+            this.#sql.exec(
+              "UPDATE audits SET advice = ?, ticket = NULL WHERE run_id = ? AND ticket = ?",
+              JSON.stringify(result),
+              work.runId,
+              work.requestId,
+            );
+          }
           this.#event(
             `model.${result.status}`,
             Date.now(),
@@ -643,10 +839,24 @@ export class GuardrailSession extends DurableObject<Bindings> {
     const meta = this.#meta();
     if (!meta || Date.now() >= meta.expires_at) return false;
     const row = this.#latest();
+    const turn = this.#sql
+      .exec<{
+        run_id: string;
+        snapshot_version: number;
+        inference_request_id: string | null;
+        response: string;
+      }>(
+        "SELECT run_id, snapshot_version, inference_request_id, response FROM chat WHERE id = ?",
+        work.turnId,
+      )
+      .toArray()[0];
     return (
       row?.run_id === work.runId &&
-      row.ticket === work.ticket &&
-      row.snapshot_version === meta.snapshot_version
+      row.snapshot_version === meta.snapshot_version &&
+      turn?.run_id === work.runId &&
+      turn.snapshot_version === work.snapshotVersion &&
+      turn.inference_request_id === work.requestId &&
+      asJson<AssistantResponse>(turn.response).status === "pending"
     );
   }
 }

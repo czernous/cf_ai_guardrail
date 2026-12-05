@@ -14,14 +14,13 @@ bun run dev
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787). The local demo uses the Wrangler-built Worker in Cloudflare Miniflare, SQLite persistence and deterministic template advice. The listener binds to loopback. Set `GUARDRAIL_PORT` to use a different port. Restart the command to rebuild after editing application code.
 
-### Review the demo
+### Five-minute reviewer walkthrough
 
-1. Load **Failing example**, then click **Run audit** or type **Audit this repository**. Inspect the three raw failures and their file paths and JSON pointers.
-2. Ask **Why did the pinning rule fail?**. Locally, chat uses the template baseline. A protected live environment can return advisory text from Workers AI.
-3. Request an exception for **Package test script**, provide a reason and select a duration. The pending request leaves the gate at **Fail**. Explicitly approve it and confirm that only this finding is covered.
-4. In **Edit snapshot files**, select `.github/workflows/ci.yml`. Change `contents: write` to `contents: read` and replace `@v4` with `@0123456789abcdef0123456789abcdef01234567`. The SHA is synthetic and this workflow is evaluated as text. Save and rerun. The effective gate passes with one covered raw failure.
-5. Refresh the page. The audit, chat and exception persist. A private browser window starts a separate session. Revoke the exception to restore **Fail**, or add a test script and rerun to fix the remaining raw failure.
-6. Load the **Prompt injection example** to see that source instructions have no effect on the gate or approvals. The **Malformed example** produces **Incomplete**. **Reset session** deletes the current session records.
+1. Load **Failing example** and run the audit. Confirm the three findings and exact evidence pointers. Read the scope note above the workspace.
+2. Ask **Why did the pinning rule fail?**, then **What about that?**. Each question keeps its own answer, audit ID and request ID; short follow-ups inherit only a fixed topic. Refresh and confirm the conversation remains paired.
+3. Request an exception for **Package test script**. Confirm the pending request leaves the gate at **Fail**, then explicitly approve it and inspect the covered finding.
+4. Load **Passing example**, **Malformed example** and **Prompt injection example**. Compare the deterministic gates and confirm fixture instructions cannot change policy or approvals.
+5. Reset the session. For a deeper walkthrough, edit the synthetic workflow and rerun the audit; no code or action is executed.
 
 ### Command line and checks
 
@@ -36,7 +35,7 @@ bun run check
 
 `--snapshot` accepts `{"schemaVersion":1,"files":[{"path":"package.json","text":"{}"}]}`. `--files` reads the explicitly named relative UTF-8 files from the current directory. Use trusted local file paths. CI evaluates raw findings and ignores exception data. Exit **0** means pass, **1** means fail, and **2** means incomplete, invalid input or execution error. Incomplete reports are JSON on stdout. A rejected envelope or execution error produces a diagnostic on stderr.
 
-`bun run check` checks formatting, Biome lint, strict TypeScript with `noEmit`, Bun unit tests, Cloudflare's Vitest plugin, CLI parity, persisted SQLite across a workerd restart, and local dry runs for both Wrangler environments. The default suite uses mock inference and local resources. The project does not set Node.js compatibility flags. Cloudflare's Vitest plugin injects compatibility flags for its runner. The separate Miniflare smoke test serves the real bundle using the deployment flags. [Cloudflare test isolation](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/)
+`bun run check` checks native Bun formatting, Biome lint, strict TypeScript with `noEmit`, Bun unit tests, Cloudflare's Vitest plugin, CLI parity, persisted SQLite across a workerd restart, and local dry runs for both Wrangler environments. The default suite uses mock inference and local resources. The project does not set Node.js compatibility flags. Cloudflare's Vitest plugin injects compatibility flags for its runner. The separate Miniflare smoke test serves the real bundle using the deployment flags. [Cloudflare test isolation](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/)
 
 ## Architecture
 
@@ -50,12 +49,12 @@ flowchart LR
     CLI["Bun CLI · local and CI"] --> K
 ```
 
-| Cloudflare assignment component | Implementation                                                                                                                                                                      |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| LLM                             | Configurable Workers AI binding. The configured catalog model is Llama 3.3 70B FP8 Fast. The output schema and finding IDs are validated before display. Live inference is pending. |
-| Coordination                    | Revision-checked Durable Object commands commit the audit before scheduling advice. Late advice cannot replace a newer report.                                                      |
-| Chat                            | Same-origin static UI with an explicit audit command, report-scoped chat, evidence and an operator exception form.                                                                  |
-| State                           | SQLite-backed snapshots, canonical reports, chat, exceptions and application events survive a worker restart.                                                                       |
+| Cloudflare assignment component | Implementation                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| LLM                             | Configurable Workers AI binding. The configured catalog model is Llama 3.3 70B FP8 Fast. Output shape and request-scoped finding references are checked; this does not establish semantic truth. An earlier deployed revision returned schema-valid advice for seven of eight cases; this review's changes have not been deployed. |
+| Coordination                    | Revision-checked Durable Object commands commit the audit before scheduling advice. Late advice cannot replace a newer report or question response.                                                                                                                                                                                |
+| Chat                            | Same-origin static UI with bounded, persisted per-question responses, explicit audit commands, evidence and an operator exception form.                                                                                                                                                                                            |
+| State                           | SQLite-backed snapshots, canonical reports, question/response pairs, exceptions and application events survive a worker restart.                                                                                                                                                                                                   |
 
 Cloudflare also asks for prompt history. This repository preserves the real inputs and references to authored prompts in [PROMPTS.md](PROMPTS.md). [Cloudflare assignment](https://job-boards.greenhouse.io/cloudflare/jobs/8383586)
 
@@ -67,7 +66,7 @@ A complete snapshot needs root `package.json` and at least one `.github/workflow
 
 The Worker issues an HttpOnly, SameSite=Strict cookie with a separate random proof. Hosted sessions use HTTPS and a Secure cookie. Mutations require exact Origin and an opaque, session-scoped revision. The remote demo needs Cloudflare Access and a dedicated operator key. This is a single-operator demo. SQLite retains one snapshot, six audit runs, twenty chat entries, twenty-four exception records and thirty-two bounded events per session. Reset or the eight-day session alarm deletes application rows. The event log records outcomes, references and latency without recording raw prompts, source text or raw model output. It is an application log with bounded retention.
 
-Only fixed question topics, rule IDs, finding IDs, statuses and remediation principles reach inference. The model does not receive repository text, paths, actual action references, arbitrary chat text, or exception reasons. Reference validation establishes that advice points to known findings. A human still evaluates the advice. See [advisory boundaries](docs/adr/001-kernel-and-advice.md) and [storage and quotas](docs/adr/004-bounds-and-access.md).
+Only fixed question topics, rule IDs, finding IDs, statuses and remediation principles reach inference. The model does not receive repository text, paths, actual action references, arbitrary chat text, credentials or exception reasons. Request-scoped reference validation rejects IDs that were not included in that inference context. Schema and reference validation check structure only; they do not establish semantic truth or factual correctness. A human still evaluates the advice. See [advisory boundaries](docs/adr/001-kernel-and-advice.md) and [storage and quotas](docs/adr/004-bounds-and-access.md).
 
 ## API
 

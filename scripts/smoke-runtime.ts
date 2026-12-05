@@ -19,13 +19,20 @@ try {
     ui.headers.get("content-security-policy") ?? "",
     /script-src 'self'/u,
   );
-  assert.match(await ui.text(), /id="audit"/u);
+  const html = await ui.text();
+  assert.match(html, /id="audit"/u);
+  assert.match(html, /Scope: this gate covers only the loaded files/u);
   assert.equal((await fetch(`${origin}/app.js`)).status, 200);
   assert.equal((await fetch(`${origin}/style.css`)).status, 200);
 
   const fresh = await client.start();
   const loaded = await client.snapshot(failing, fresh.revision);
   const audited = await client.audit(loaded.revision);
+  const auditTurn = audited.chat.at(-1);
+  assert.equal(auditTurn?.kind, "audit");
+  assert.equal(auditTurn?.runId, audited.audit?.runId);
+  assert.equal(auditTurn?.snapshotVersion, audited.snapshotVersion);
+  assert.equal(auditTurn?.response.status, "template");
   const cli = Bun.spawn(
     [process.execPath, "src/cli/main.ts", "--fixture", "failing"],
     { stdout: "pipe" },

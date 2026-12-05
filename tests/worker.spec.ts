@@ -122,6 +122,12 @@ test("Worker report matches the CLI kernel across fixtures, resumes, isolates an
     const reloaded = await (await read(first)).json<SessionView>();
     expect(reloaded.audit?.report).toEqual(state.audit?.report);
     expect(reloaded.chat.at(-1)?.text).toBe("Audit this repository");
+    expect(reloaded.chat.at(-1)).toMatchObject({
+      kind: "audit",
+      runId: state.audit?.runId,
+      snapshotVersion: state.snapshotVersion,
+      response: { status: "template" },
+    });
     revision = reloaded.revision;
   }
   await evictDurableObject(stubFor(first));
@@ -409,6 +415,11 @@ test("a late result cannot replace a newer audit or approve an exception", async
   const reloaded = await readView(cookie);
   expect(reloaded.audit?.runId).toBe(next.audit?.runId);
   expect(reloaded.audit?.advice.status).toBe("busy");
+  expect(
+    reloaded.chat.find((turn) => turn.runId === old.audit?.runId)?.response
+      .status,
+  ).toBe("stale");
+  expect(reloaded.chat.at(-1)?.response.status).toBe("busy");
   expect(reloaded.effective.gate).toBe("pass");
   expect(reloaded.exceptions).toEqual([]);
   vi.restoreAllMocks();
@@ -438,6 +449,18 @@ test("validated model output is attached with provenance while the raw and effec
     expect((await readView(cookie)).audit?.advice.status).toBe("ready"),
   );
   const current = await readView(cookie);
+  expect(current.chat.at(-1)).toMatchObject({
+    kind: "audit",
+    text: "Audit this repository",
+    runId: current.audit?.runId,
+    snapshotVersion: current.snapshotVersion,
+    inferenceRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+    response: {
+      status: "ready",
+      advice,
+      model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    },
+  });
   expect(current.audit?.advice).toEqual({
     status: "ready",
     advice,
@@ -454,6 +477,114 @@ test("validated model output is attached with provenance while the raw and effec
   expect(current.audit?.report).toEqual(report);
   expect(current.effective.gate).toBe("fail");
   expect(current.exceptions).toEqual([]);
+  vi.restoreAllMocks();
+});
+
+test("assistant responses persist on their own questions with audit and inference provenance", async () => {
+  const cookie = await create();
+  const report = await evaluate(failing);
+  const advice = {
+    summary: "Inspect the selected finding.",
+    recommendations: [
+      { findingId: report.findings[0]!.id, advice: "Add the test script." },
+    ],
+    limitations: ["Declared snapshot only."],
+  };
+  const pendingQuestion = Promise.withResolvers<Record<string, unknown>>();
+  let calls = 0;
+  const run = vi.fn(() =>
+    calls++ === 0
+      ? Promise.resolve({ response: advice })
+      : pendingQuestion.promise,
+  );
+  await enableMock(cookie, run);
+  const audited = await audit(cookie, failing);
+  await vi.waitFor(async () =>
+    expect((await readView(cookie)).chat.at(-1)?.response.status).toBe("ready"),
+  );
+
+  const first = await send(cookie, "chat", {
+    revision: audited.revision,
+    question: "Why did the test script rule fail?",
+  });
+  const firstTurn = first.chat.at(-1)!;
+  expect(firstTurn).toMatchObject({
+    kind: "question",
+    runId: audited.audit?.runId,
+    snapshotVersion: audited.snapshotVersion,
+    response: { status: "pending" },
+  });
+  expect(firstTurn.inferenceRequestId).toMatch(/^[0-9a-f-]{36}$/u);
+
+  const second = await send(cookie, "chat", {
+    revision: first.revision,
+    question: "What about that?",
+  });
+  const secondTurn = second.chat.at(-1)!;
+  expect(secondTurn).toMatchObject({
+    kind: "question",
+    runId: audited.audit?.runId,
+    response: { status: "busy" },
+  });
+  expect(secondTurn.id).not.toBe(firstTurn.id);
+  expect(secondTurn.inferenceRequestId).toBeNull();
+  expect(run).toHaveBeenCalledTimes(2);
+
+  pendingQuestion.resolve({ response: advice });
+  await vi.waitFor(async () => {
+    const state = await readView(cookie);
+    expect(
+      state.chat.find(({ id }) => id === firstTurn.id)?.response,
+    ).toMatchObject({
+      status: "ready",
+      advice,
+    });
+  });
+  await evictDurableObject(stubFor(cookie));
+  const refreshed = await readView(cookie);
+  expect(refreshed.chat.find(({ id }) => id === firstTurn.id)).toMatchObject({
+    inferenceRequestId: firstTurn.inferenceRequestId,
+    runId: audited.audit?.runId,
+    response: { status: "ready", advice },
+  });
+  expect(
+    refreshed.chat.find(({ id }) => id === secondTurn.id)?.response.status,
+  ).toBe("busy");
+  vi.restoreAllMocks();
+});
+
+test("replacing a snapshot marks its pending answer stale and discards late inference", async () => {
+  const cookie = await create();
+  const result = Promise.withResolvers<Record<string, unknown>>();
+  const run = vi.fn(() => result.promise);
+  await enableMock(cookie, run);
+  const oldAudit = await audit(cookie, failing);
+  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  const oldTurn = oldAudit.chat.at(-1)!;
+  expect(oldTurn.response.status).toBe("pending");
+
+  const replaced = await send(cookie, "snapshot", {
+    revision: oldAudit.revision,
+    snapshot: passing,
+  });
+  expect(
+    replaced.chat.find(({ id }) => id === oldTurn.id)?.response.status,
+  ).toBe("stale");
+  result.resolve({
+    response: {
+      summary: "Late response.",
+      recommendations: [],
+      limitations: [],
+    },
+  });
+  await evictDurableObject(stubFor(cookie));
+  const refreshed = await readView(cookie);
+  expect(refreshed.chat.find(({ id }) => id === oldTurn.id)).toMatchObject({
+    runId: oldAudit.audit?.runId,
+    inferenceRequestId: oldTurn.inferenceRequestId,
+    response: { status: "stale" },
+  });
+  expect(refreshed.audit?.current).toBe(false);
   vi.restoreAllMocks();
 });
 

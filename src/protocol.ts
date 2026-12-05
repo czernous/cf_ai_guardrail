@@ -160,6 +160,33 @@ export type AdviceStatus =
       usage?: { inputTokens: number; outputTokens: number };
     };
 
+export type AssistantResponse = {
+  status:
+    | "template"
+    | "pending"
+    | "busy"
+    | "quota"
+    | "timeout"
+    | "invalid"
+    | "unavailable"
+    | "stale"
+    | "ready";
+  advice: Advice;
+  model?: string;
+  usage?: { inputTokens: number; outputTokens: number };
+};
+
+export type ChatTurn = {
+  id: string;
+  kind: "audit" | "question";
+  text: string;
+  at: string;
+  runId: string | null;
+  snapshotVersion: number | null;
+  inferenceRequestId: string | null;
+  response: AssistantResponse;
+};
+
 export type SessionView = {
   schemaVersion: 1;
   revision: string;
@@ -175,7 +202,7 @@ export type SessionView = {
   } | null;
   effective: { gate: Gate; covered: Record<string, string> };
   exceptions: Exception[];
-  chat: { text: string; kind: "audit" | "question"; at: string }[];
+  chat: ChatTurn[];
   events: {
     kind: string;
     at: string;
