@@ -26,7 +26,8 @@
   "vars": { "DEPLOYMENT_MODE": "local", "AI_MODE": "off" },
   "env": {
     "live": {
-      "workers_dev": false,
+      // Preserve the existing Worker URL; the separately configured Access app protects it.
+      "workers_dev": true,
       "preview_urls": false,
       "observability": { "enabled": false },
       "assets": {

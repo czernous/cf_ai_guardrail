@@ -326,7 +326,7 @@ test("an expiry alarm removes persisted session state", async () => {
 });
 
 test("remote configuration requires HTTPS and an operator key before session creation", async () => {
-  const key = "synthetic-test-operator-key-0123456789";
+  const key = "TEST-ONLY-OPERATOR-KEY-NOT-A-CREDENTIAL";
   const protectedEnv: Bindings = {
     ...env,
     DEPLOYMENT_MODE: "protected",

@@ -2,6 +2,10 @@
 
 Guardrail audits a synthetic repository snapshot, explains findings with exact evidence and records time-limited human exceptions. A browser and a CI job use the same TypeScript policy kernel. Workers AI can explain a report and recommend fixes while the kernel and explicit operator actions control the gate.
 
+![Guardrail local demo showing a failing synthetic audit, three evidence-backed findings, a question-specific advisory response, and the policy scope note](docs/images/guardrail-review.png)
+
+The screenshot is from the local deterministic demo. It uses synthetic fixture data and does not represent a live model response.
+
 ## Quick start
 
 Use [Bun 1.4.5](https://bun.sh/blog/bun-v1.4.5), the latest stable release verified on 2026-12-05.
@@ -99,7 +103,7 @@ WRANGLER_SEND_METRICS=false bun --bun wrangler deploy --env live
 bun --bun wrangler secret put DEMO_ACCESS_KEY --env live
 ```
 
-Enter a random key of at least 32 characters at the interactive prompt. Keep account IDs and credentials out of the repo. Enable Cloudflare Access for the Worker and allow only approved reviewers. Add an approved HTTPS hostname or `workers.dev` route in the live configuration, redeploy with `bun --bun wrangler deploy --env live`, and verify an unauthenticated browser is blocked. Give reviewers the protected URL and share the demo key privately. Reviewers sign in through Access, enter the key and follow the local walkthrough. [Wrangler authentication](https://developers.cloudflare.com/workers/wrangler/commands/general/) · [Protect a Worker with Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+Enter a random key of at least 32 characters at the interactive prompt. Keep account identifiers, hostnames and credentials out of version control. Configure Cloudflare Access for the Worker and allow only approved reviewers. Keep the selected HTTPS route protected, keep preview URLs disabled, and verify an unauthenticated browser is blocked after each deployment. Share the protected URL and demo key privately with reviewers; they sign in through Access, enter the key and follow the walkthrough. [Wrangler authentication](https://developers.cloudflare.com/workers/wrangler/commands/general/) · [Protect a Worker with Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
 
 Review account usage before testing. Workers AI has a daily free allocation and paid overage on Workers Paid. The app limits inference to eight reservations per session and sixty per UTC day for one Worker environment. It sends at most 900 output tokens per call and stops waiting after eight seconds. An upstream inference may continue or incur usage after the app's deadline. [Workers AI pricing and limits](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 

@@ -89,7 +89,7 @@ Codex clarified the authorization before making any deployment changes.
 
 > it says This environment requires protected HTTPS configuration.
 
-The user identified the live host as `cf-ai-guardrail-live.czernousay.workers.dev`.
+The user identified the live host as `[REDACTED PERSONAL WORKERS.DEV HOSTNAME]`. The hostname is omitted from the current tree for eventual public review.
 
 ## 2026-12-05 — focused architecture-review remediation in Codex
 
@@ -129,3 +129,26 @@ User prompt, supplied in the Codex conversation after reporting that the protect
 User follow-up during verification:
 
 > oh whoa. why are we using obsolete tools like prettier. bun has its own fmt which is a lot faster. generally use native bun tooling where possible
+
+## 2026-12-05 — final Cloudflare assignment preparation in Codex
+
+User prompt:
+
+> Prepare Guardrail for final Cloudflare assignment submission.
+>
+> - Verify whether the currently deployed Worker contains the latest remediation commit. If not, update the existing protected deployment, subject to my approval.
+> - Preserve Cloudflare Access, operator authentication and existing usage limits.
+> - Perform a minimal live smoke test demonstrating actual Workers AI inference and persisted question-specific responses. Avoid unnecessary inference expenditure.
+> - Check the entire repository and Git history for accidentally committed credentials, private information or proprietary material.
+> - Review README.md from the perspective of a hiring engineer evaluating the project in five minutes.
+> - Record actual verification results and known limitations without exaggerating model quality.
+> - Prepare a concise submission description and release notes for v0.1.0.
+> - Record this prompt in PROMPTS.md.
+>
+> Do not expand the feature set, introduce dependencies, upgrade Cloudflare plans or undertake unrelated refactoring. Do not make the repository public without my explicit approval.
+
+User follow-up:
+
+> I would also add a screenshot of the working application to the README so reviewers can immediately see what you've built without having to install anything. repo will eventually be shared with potential employer (made public) so there should not be anything related to my cloudflare accounts/secrets etc commited to the repo
+
+The previously recorded personal Worker hostname is explicitly redacted above. No credentials or account identifiers are recorded in this prompt entry.
